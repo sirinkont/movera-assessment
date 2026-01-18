@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MoveRa - Vaka Çalışması Platformu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <style>
+        * { font-family: 'Segoe UI', system-ui, sans-serif; }
+        .pdf-viewer { width: 100%; height: 80vh; border: none; }
+    </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// Firebase Configuration
+const firebaseConfig = {
+    apiKey: "AIzaSyD1jssWGOE3skT-cnTvZOvLpsJwoP_ltH8",
+    authDomain: "assessment-platform-movera.firebaseapp.com",
+    projectId: "assessment-platform-movera",
+    storageBucket: "assessment-platform-movera.firebasestorage.app",
+    messagingSenderId: "182414718564",
+    appId: "1:182414718564:web:93212c5121147fcab2d171"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+</script>
+<script type="text/babel">
+const { useState, useEffect } = React;
+const ADMIN_PASSWORD = "admin2024";
+
+const DEFAULT_DATA = {
+    settings: {
+        companyName: "MoveRa",
+        welcomeTitle: "Vaka Çalışmasına Hoş Geldiniz!",
+        welcomeSubtitle: "MoveRa Mobility Services",
+        welcomeDescription: "Vaka çalışmanızda gerçek iş dünyası problemlerini çözme fırsatı yakalayacaksınız.",
+        logo: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgdmlld0JveD0iMCAwIDEwMCAxMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIHJ4PSIyMCIgZmlsbD0idXJsKCNnKSIvPjx0ZXh0IHg9IjUwIiB5PSI2NSIgZm9udC1zaXplPSI0MCIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IndoaXRlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5NPC90ZXh0PjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0iZyIgeDE9IjAlIiB5MT0iMCUiIHgyPSIxMDAlIiB5Mj0iMTAwJSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzNCODJGNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzhCNUNGNiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjwvc3ZnPg=="
+    },
+    agenda: [
+        { time: "09:00 - 09:30", title: "Giriş ve Tanışma" },
+        { time: "09:30 - 10:10", title: "Doküman İnceleme" },
+        { time: "10:10 - 10:50", title: "Analiz Hazırlığı" },
+        { time: "10:50 - 11:10", title: "Ara" },
+        { time: "11:10 - 11:40", title: "Sunum" },
+        { time: "11:40 - 12:00", title: "Ekip Üyesi Görüşmesi" },
+        { time: "12:00 - 12:20", title: "İş Arkadaşı Görüşmesi" },
+        { time: "12:20 - 12:30", title: "Kapanış" }
+    ],
+    documents: [
+        { id: 'doc1', title: 'Ön Bilgiler', icon: '📋', pdfData: null },
+        { id: 'doc2', title: 'Analiz ve Sunum', icon: '📊', pdfData: null },
+        { id: 'doc3', title: 'Ekip Üyesi Görüşmesi', icon: '👥', pdfData: null },
+        { id: 'doc4', title: 'İş Arkadaşı Görüşmesi', icon: '🤝', pdfData: null }
+    ],
+    emails: [
+        { id: 'email1', from: 'Lara Demir', fromEmail: 'lara.demir@movera.com', role: 'COO', subject: 'Analiz ve Sunum Hazırlığı', date: '10:30', pdfData: null, requiresResponse: true },
+        { id: 'email2', from: 'Daniel Meyer', fromEmail: 'daniel.meyer@movera.com', role: 'CHRO', subject: 'Elena Markin ile Görüşme', date: '09:45', pdfData: null, requiresResponse: true },
+        { id: 'email3', from: 'Lara Demir', fromEmail: 'lara.demir@movera.com', role: 'COO', subject: 'Denis Strauss ile Görüşme', date: '09:15', pdfData: null, requiresResponse: true }
+    ]
+};
+
+const genPwd = () => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let r = ''; for (let i = 0; i < 6; i++) r += c[Math.floor(Math.random() * c.length)]; return r; };
+const genId = () => Date.now().toString(36) + Math.random().toString(36).substr(2);
+
+function App() {
+    const params = new URLSearchParams(window.location.search);
+    const getInitialView = () => {
+        if (params.get('admin') === 'true') return 'admin-login';
+        if (params.get('p')) return 'participant-login';
+        return 'landing';
+    };
+
+    const [view, setView] = useState(getInitialView());
+    const [loading, setLoading] = useState(true);
+    const [isAdmin, setIsAdmin] = useState(false);
+    const [adminPwd, setAdminPwd] = useState('');
+    const [participant, setParticipant] = useState(null);
+    const [partPwd, setPartPwd] = useState('');
+    
+    const [settings, setSettings] = useState(DEFAULT_DATA.settings);
+    const [agenda, setAgenda] = useState(DEFAULT_DATA.agenda);
+    const [documents, setDocuments] = useState(DEFAULT_DATA.documents);
+    const [emails, setEmails] = useState(DEFAULT_DATA.emails);
+    const [participants, setParticipants] = useState([]);
+    
+    const [selectedDoc, setSelectedDoc] = useState(null);
+    const [selectedEmail, setSelectedEmail] = useState(null);
+    const [responseText, setResponseText] = useState('');
+    const [showWarning, setShowWarning] = useState(false);
+    const [adminTab, setAdminTab] = useState('participants');
+    const [partTab, setPartTab] = useState('documents');
+    const [newPart, setNewPart] = useState({ name: '', email: '' });
+    const [copied, setCopied] = useState(null);
+    const [saving, setSaving] = useState(false);
+
+    // Load data from Firebase
+    useEffect(() => {
+        const loadData = async () => {
+            try {
+                const settingsDoc = await db.collection('config').doc('settings').get();
+                if (settingsDoc.exists) setSettings(settingsDoc.data());
+
+                const agendaDoc = await db.collection('config').doc('agenda').get();
+                if (agendaDoc.exists && agendaDoc.data().items) setAgenda(agendaDoc.data().items);
+
+                const docsDoc = await db.collection('config').doc('documents').get();
+                if (docsDoc.exists && docsDoc.data().items) setDocuments(docsDoc.data().items);
+
+                const emailsDoc = await db.collection('config').doc('emails').get();
+                if (emailsDoc.exists && emailsDoc.data().items) setEmails(emailsDoc.data().items);
+
+                const participantsSnap = await db.collection('participants').get();
+                const parts = [];
+                participantsSnap.forEach(doc => parts.push({ id: doc.id, ...doc.data() }));
+                setParticipants(parts);
+            } catch (error) {
+                console.error('Error loading data:', error);
+            }
+            setLoading(false);
+        };
+        loadData();
+    }, []);
+
+    // Save functions
+    const saveSettings = async (newSettings) => {
+        setSettings(newSettings);
+        setSaving(true);
+        try {
+            await db.collection('config').doc('settings').set(newSettings);
+        } catch (error) {
+            console.error('Error saving settings:', error);
+        }
+        setSaving(false);
+    };
+
+    const saveAgenda = async (newAgenda) => {
+        setAgenda(newAgenda);
+        setSaving(true);
+        try {
+            await db.collection('config').doc('agenda').set({ items: newAgenda });
+        } catch (error) {
+            console.error('Error saving agenda:', error);
+        }
+        setSaving(false);
+    };
+
+    const saveDocuments = async (newDocs) => {
+        setDocuments(newDocs);
+        setSaving(true);
+        try {
+            await db.collection('config').doc('documents').set({ items: newDocs });
+        } catch (error) {
+            console.error('Error saving documents:', error);
+        }
+        setSaving(false);
+    };
+
+    const saveEmails = async (newEmails) => {
+        setEmails(newEmails);
+        setSaving(true);
+        try {
+            await db.collection('config').doc('emails').set({ items: newEmails });
+        } catch (error) {
+            console.error('Error saving emails:', error);
+        }
+        setSaving(false);
+    };
+
+    const saveParticipant = async (part) => {
+        try {
+            await db.collection('participants').doc(part.id).set(part);
+        } catch (error) {
+            console.error('Error saving participant:', error);
+        }
+    };
+
+    const copyText = (t, id) => { navigator.clipboard.writeText(t); setCopied(id); setTimeout(() => setCopied(null), 2000); };
+    const getLink = (p) => `${window.location.origin}${window.location.pathname}?p=${p.id}`;
+
+    const handlePdfUpload = (e, type, index) => {
+        const file = e.target.files[0];
+        if (!file || file.type !== 'application/pdf') {
+            alert('Lütfen PDF dosyası seçin.');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            const base64 = reader.result;
+            if (type === 'document') {
+                const newDocs = [...documents];
+                newDocs[index].pdfData = base64;
+                newDocs[index].fileName = file.name;
+                saveDocuments(newDocs);
+            } else if (type === 'email') {
+                const newEmails = [...emails];
+                newEmails[index].pdfData = base64;
+                newEmails[index].fileName = file.name;
+                saveEmails(newEmails);
+            }
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const handleAgendaImport = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+            try {
+                const data = evt.target.result;
+                const workbook = XLSX.read(data, { type: 'binary' });
+                const sheetName = workbook.SheetNames[0];
+                const sheet = workbook.Sheets[sheetName];
+                const jsonData = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+                const newAgenda = [];
+                for (let i = 0; i < jsonData.length; i++) {
+                    const row = jsonData[i];
+                    if (row.length >= 2 && row[0] && row[1]) {
+                        const firstCell = String(row[0]).trim();
+                        if (firstCell.includes(':') || firstCell.includes('-') || /^\d/.test(firstCell)) {
+                            newAgenda.push({ time: String(row[0]).trim(), title: String(row[1]).trim() });
+                        }
+                    }
+                }
+                if (newAgenda.length > 0) {
+                    saveAgenda(newAgenda);
+                    alert(`${newAgenda.length} ajanda maddesi yüklendi.`);
+                } else {
+                    alert('Geçerli ajanda verisi bulunamadı.');
+                }
+            } catch (error) {
+                alert('Dosya okunamadı.');
+            }
+        };
+        reader.readAsBinaryString(file);
+        e.target.value = '';
+    };
+
+    const handleAdminLogin = (e) => {
+        e.preventDefault();
+        if (adminPwd === ADMIN_PASSWORD) { setIsAdmin(true); setAdminPwd(''); setView('admin'); }
+        else alert('Yanlış şifre!');
+    };
+
+    const handlePartLogin = async (e) => {
+        e.preventDefault();
+        const pid = params.get('p');
+        const p = participants.find(x => x.id === pid);
+        if (!p) { alert('Geçersiz link!'); return; }
+        if (p.completed) { alert('Assessment tamamlandı!'); return; }
+        if (partPwd === p.password) {
+            const updatedPart = { ...p, started: true, startedAt: new Date().toLocaleString('tr-TR') };
+            setParticipant(updatedPart);
+            setParticipants(prev => prev.map(x => x.id === p.id ? updatedPart : x));
+            await saveParticipant(updatedPart);
+            setView('participant-welcome');
+        } else alert('Yanlış şifre!');
+    };
+
+    const createPart = async () => {
+        if (!newPart.name || !newPart.email) { alert('Ad ve e-posta girin.'); return; }
+        const p = { 
+            id: genId(), 
+            name: newPart.name, 
+            email: newPart.email, 
+            password: genPwd(), 
+            createdAt: new Date().toLocaleString('tr-TR'), 
+            started: false, 
+            completed: false, 
+            responses: {}, 
+            emailStatus: {} 
+        };
+        setParticipants(prev => [...prev, p]);
+        await saveParticipant(p);
+        setNewPart({ name: '', email: '' });
+    };
+
+    const sendResponse = async () => {
+        if (!responseText.trim() || !selectedEmail) return;
+        const ts = new Date().toLocaleString('tr-TR');
+        const updatedPart = {
+            ...participant,
+            responses: { ...participant.responses, [selectedEmail.id]: { text: responseText, timestamp: ts, subject: selectedEmail.subject } },
+            emailStatus: { ...participant.emailStatus, [selectedEmail.id]: { read: true, responded: true } }
+        };
+        setParticipant(updatedPart);
+        setParticipants(prev => prev.map(p => p.id === participant.id ? updatedPart : p));
+        await saveParticipant(updatedPart);
+        setResponseText(''); setShowWarning(false); setSelectedEmail(null); setView('participant-main'); setPartTab('inbox');
+    };
+
+    const completeAssessment = async () => {
+        if (!confirm('Assessment tamamlansın mı? Tekrar giremezsiniz.')) return;
+        const updatedPart = { ...participant, completed: true, completedAt: new Date().toLocaleString('tr-TR') };
+        setParticipants(prev => prev.map(p => p.id === participant.id ? updatedPart : p));
+        await saveParticipant(updatedPart);
+        setView('participant-completed');
+    };
+
+    const handleLogo = (e) => {
+        const f = e.target.files[0];
+        if (f) { 
+            const r = new FileReader(); 
+            r.onloadend = () => saveSettings({ ...settings, logo: r.result }); 
+            r.readAsDataURL(f); 
+        }
+    };
+
+    const deleteParticipant = async (id) => {
+        if (!confirm('Silmek istediğinize emin misiniz?')) return;
+        setParticipants(prev => prev.filter(p => p.id !== id));
+        try {
+            await db.collection('participants').doc(id).delete();
+        } catch (error) {
+            console.error('Error deleting participant:', error);
+        }
+    };
+
+    const resetParticipant = async (id) => {
+        if (!confirm('Sıfırlamak istediğinize emin misiniz?')) return;
+        const p = participants.find(x => x.id === id);
+        const updatedPart = { ...p, password: genPwd(), started: false, completed: false, responses: {}, emailStatus: {}, startedAt: null, completedAt: null };
+        setParticipants(prev => prev.map(x => x.id === id ? updatedPart : x));
+        await saveParticipant(updatedPart);
+    };
+
+    // Loading screen
+    if (loading) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 flex items-center justify-center">
+                <div className="text-center">
+                    <div className="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+                    <p className="text-white text-lg">Yükleniyor...</p>
+                </div>
+            </div>
+        );
+    }
+
+    // Landing Page
+    if (view === 'landing') {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 flex items-center justify-center p-4">
+                <div className="text-center">
+                    <img src={settings.logo} alt="Logo" className="w-24 h-24 mx-auto mb-6 rounded-2xl" />
+                    <h1 className="text-4xl font-bold text-white mb-2">{settings.companyName}</h1>
+                    <p className="text-slate-400 mb-12">Vaka Çalışması Platformu</p>
+                    <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                        <button onClick={() => setView('admin-login')} className="px-8 py-4 bg-gradient-to-r from-purple-500 to-indigo-600 text-white rounded-xl font-semibold hover:scale-105 transition-transform">
+                            <span className="text-2xl mr-2">⚙️</span> Admin Girişi
+                        </button>
+                        <button onClick={() => params.get('p') ? setView('participant-login') : alert('Katılımcı girişi için size gönderilen linki kullanın.')} className="px-8 py-4 bg-gradient-to-r from-blue-500 to-cyan-600 text-white rounded-xl font-semibold hover:scale-105 transition-transform">
+                            <span className="text-2xl mr-2">👤</span> Katılımcı Girişi
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    // Admin Login
+    if (view === 'admin-login') {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-purple-600 to-indigo-700 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+                    <div className="text-center mb-8">
+                        <div className="w-16 h-16 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-2xl mx-auto mb-4 flex items-center justify-center text-3xl">⚙️</div>
+                        <h1 className="text-2xl font-bold text-gray-800">Admin Girişi</h1>
+                    </div>
+                    <form onSubmit={handleAdminLogin} className="space-y-6">
+                        <input type="password" value={adminPwd} onChange={e => setAdminPwd(e.target.value)} placeholder="Şifre" className="w-full px-4 py-3 border rounded-xl" required autoFocus />
+                        <button type="submit" className="w-full bg-gradient-to-r from-purple-500 to-indigo-600 text-white py-3 rounded-xl font-semibold">Giriş</button>
+                    </form>
+                    <button onClick={() => setView('landing')} className="w-full mt-4 text-gray-500 text-sm">← Geri</button>
+                </div>
+            </div>
+        );
+    }
+
+    // Participant Login
+    if (view === 'participant-login') {
+        const pid = params.get('p');
+        const p = participants.find(x => x.id === pid);
+        if (!p) return <div className="min-h-screen bg-red-50 flex items-center justify-center"><div className="bg-white rounded-2xl p-8 text-center shadow-xl"><div className="text-6xl mb-4">❌</div><h1 className="text-xl font-bold">Geçersiz Link</h1><p className="text-gray-500 mt-2">Bu davet linki geçersiz.</p></div></div>;
+        if (p.completed) return <div className="min-h-screen bg-green-50 flex items-center justify-center"><div className="bg-white rounded-2xl p-8 text-center shadow-xl"><div className="text-6xl mb-4">✅</div><h1 className="text-xl font-bold">Assessment Tamamlandı</h1><p className="text-gray-500 mt-2">{p.completedAt}</p></div></div>;
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-blue-500 to-cyan-600 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+                    <div className="text-center mb-8">
+                        <img src={settings.logo} alt="Logo" className="w-16 h-16 mx-auto mb-4 rounded-2xl" />
+                        <h1 className="text-2xl font-bold">Hoş Geldiniz</h1>
+                        <p className="text-gray-600 font-medium">{p.name}</p>
+                        <p className="text-gray-400 text-sm">{p.email}</p>
+                    </div>
+                    <form onSubmit={handlePartLogin} className="space-y-6">
+                        <input type="text" value={partPwd} onChange={e => setPartPwd(e.target.value.toUpperCase())} placeholder="Şifreniz" className="w-full px-4 py-3 border rounded-xl text-center text-2xl tracking-widest font-mono" maxLength={6} required autoFocus />
+                        <button type="submit" className="w-full bg-gradient-to-r from-blue-500 to-cyan-600 text-white py-3 rounded-xl font-semibold">Giriş</button>
+                    </form>
+                </div>
+            </div>
+        );
+    }
+
+    // Participant Welcome
+    if (view === 'participant-welcome') {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+                <header className="bg-white shadow-sm"><div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3"><img src={settings.logo} alt="" className="w-10 h-10 rounded-xl" /><span className="font-bold text-xl">{settings.companyName}</span></div>
+                    <div className="text-right"><p className="font-medium">{participant?.name}</p><p className="text-sm text-gray-500">{participant?.email}</p></div>
+                </div></header>
+                <main className="max-w-4xl mx-auto px-4 py-12">
+                    <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
+                        <div className="h-48 bg-gradient-to-r from-blue-400 to-indigo-500 flex items-center justify-center text-white text-center">
+                            <div><h1 className="text-3xl font-bold mb-2">{settings.welcomeTitle}</h1><p className="opacity-90">{settings.welcomeSubtitle}</p></div>
+                        </div>
+                        <div className="p-8">
+                            <p className="text-gray-600 text-center mb-8">{settings.welcomeDescription}</p>
+                            <div className="bg-gray-50 rounded-xl p-6 mb-8">
+                                <h3 className="font-bold mb-4">📅 Günün Ajandası</h3>
+                                {agenda.map((a, i) => <div key={i} className="flex gap-4 p-3 bg-white rounded-lg mb-2">
+                                    <span className="text-blue-600 font-mono text-sm font-bold whitespace-nowrap min-w-[120px]">{a.time}</span>
+                                    <span className="font-medium">{a.title}</span>
+                                </div>)}
+                            </div>
+                            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-8"><p className="text-amber-800"><strong>⚠️ Önemli:</strong> Assessment tamamlandığında tekrar giriş yapamazsınız.</p></div>
+                            <button onClick={() => setView('participant-main')} className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 text-white py-4 rounded-xl font-semibold text-lg">Başla</button>
+                        </div>
+                    </div>
+                </main>
+            </div>
+        );
+    }
+
+    // Participant Completed
+    if (view === 'participant-completed') {
+        return <div className="min-h-screen bg-gradient-to-br from-green-50 to-emerald-100 flex items-center justify-center p-4"><div className="bg-white rounded-2xl shadow-xl p-8 text-center max-w-lg"><div className="text-6xl mb-4">🎉</div><h1 className="text-2xl font-bold mb-2">Tebrikler!</h1><p className="text-gray-600">Vaka çalışmasını tamamladınız.</p></div></div>;
+    }
+
+    // Participant Document View
+    if (view === 'participant-document' && selectedDoc) {
+        return (
+            <div className="min-h-screen bg-gray-100">
+                <header className="bg-white shadow-sm sticky top-0 z-10"><div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+                    <button onClick={() => { setView('participant-main'); setSelectedDoc(null); }} className="text-gray-600 hover:text-gray-800 font-medium">← Geri Dön</button>
+                    <div className="flex items-center gap-3"><img src={settings.logo} alt="" className="w-8 h-8 rounded-lg" /><span className="font-bold">{settings.companyName}</span></div>
+                </div></header>
+                <main className="max-w-5xl mx-auto px-4 py-8">
+                    <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+                        <div className="p-4 border-b bg-gray-50"><h1 className="text-xl font-bold">{selectedDoc.title}</h1></div>
+                        {selectedDoc.pdfData ? (
+                            <iframe src={selectedDoc.pdfData} className="pdf-viewer" title={selectedDoc.title} />
+                        ) : (
+                            <div className="p-12 text-center text-gray-500"><div className="text-6xl mb-4">📄</div><p>Bu doküman henüz yüklenmemiş.</p></div>
+                        )}
+                    </div>
+                </main>
+            </div>
+        );
+    }
+
+    // Participant Email View
+    if (view === 'participant-email' && selectedEmail) {
+        const responded = participant?.emailStatus?.[selectedEmail.id]?.responded;
+        const resp = participant?.responses?.[selectedEmail.id];
+        return (
+            <div className="min-h-screen bg-gray-100">
+                {showWarning && <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"><div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
+                    <div className="flex items-center gap-3 mb-4"><div className="w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center text-xl">⚠️</div><h3 className="text-lg font-bold">Önemli!</h3></div>
+                    <p className="text-gray-600 mb-6">Her e-posta için tek yanıt hakkınız var. Göndermek istediğinize emin misiniz?</p>
+                    <div className="flex gap-3"><button onClick={() => setShowWarning(false)} className="flex-1 px-4 py-3 border rounded-xl">İptal</button><button onClick={sendResponse} className="flex-1 px-4 py-3 bg-blue-500 text-white rounded-xl">Gönder</button></div>
+                </div></div>}
+                <header className="bg-white shadow-sm sticky top-0 z-10"><div className="max-w-6xl mx-auto px-4 py-4"><button onClick={() => { setView('participant-main'); setPartTab('inbox'); setSelectedEmail(null); setResponseText(''); }} className="text-gray-600 hover:text-gray-800 font-medium">← Gelen Kutusu</button></div></header>
+                <main className="max-w-5xl mx-auto px-4 py-8">
+                    <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+                        <div className="p-6 border-b">
+                            <h1 className="text-xl font-bold mb-4">{selectedEmail.subject}</h1>
+                            <div className="flex items-center gap-4">
+                                <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white font-bold">{selectedEmail.from[0]}</div>
+                                <div><p className="font-semibold">{selectedEmail.from}</p><p className="text-sm text-gray-500">{selectedEmail.role} • {selectedEmail.fromEmail}</p></div>
+                            </div>
+                        </div>
+                        {selectedEmail.pdfData ? (
+                            <iframe src={selectedEmail.pdfData} className="pdf-viewer" title={selectedEmail.subject} />
+                        ) : (
+                            <div className="p-12 text-center text-gray-500"><div className="text-6xl mb-4">📧</div><p>Bu e-posta için içerik henüz yüklenmemiş.</p></div>
+                        )}
+                        {selectedEmail.requiresResponse && !responded && (
+                            <div className="p-6 bg-gray-50 border-t">
+                                <h3 className="font-semibold mb-4">Yanıtınız</h3>
+                                <textarea value={responseText} onChange={e => setResponseText(e.target.value)} placeholder="Yanıtınızı yazın..." className="w-full h-48 p-4 border rounded-xl resize-none" />
+                                <div className="flex justify-end mt-4"><button onClick={() => responseText.trim() && setShowWarning(true)} disabled={!responseText.trim()} className="px-6 py-3 bg-blue-500 text-white rounded-xl font-medium disabled:opacity-50">📤 Yanıtla</button></div>
+                            </div>
+                        )}
+                        {responded && resp && (
+                            <div className="p-6 bg-green-50 border-t">
+                                <div className="flex items-center gap-2 text-green-700 mb-4"><span>✓</span><span className="font-medium">Yanıtladınız</span><span className="text-sm">({resp.timestamp})</span></div>
+                                <div className="bg-white rounded-lg p-4 border border-green-200"><pre className="whitespace-pre-wrap font-sans text-gray-700">{resp.text}</pre></div>
+                            </div>
+                        )}
+                    </div>
+                </main>
+            </div>
+        );
+    }
+
+    // Participant Main
+    if (view === 'participant-main') {
+        return (
+            <div className="min-h-screen bg-gray-100">
+                <header className="bg-white shadow-sm sticky top-0 z-10"><div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3"><img src={settings.logo} alt="" className="w-10 h-10 rounded-xl" /><span className="font-bold text-xl">{settings.companyName}</span></div>
+                    <div className="flex items-center gap-4">
+                        <nav className="flex gap-1 bg-gray-100 p-1 rounded-lg">
+                            <button onClick={() => setPartTab('agenda')} className={`px-4 py-2 rounded-md font-medium ${partTab === 'agenda' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-600'}`}>📅 Ajanda</button>
+                            <button onClick={() => setPartTab('documents')} className={`px-4 py-2 rounded-md font-medium ${partTab === 'documents' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-600'}`}>📄 Dokümanlar</button>
+                            <button onClick={() => setPartTab('inbox')} className={`px-4 py-2 rounded-md font-medium relative ${partTab === 'inbox' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-600'}`}>📧 E-Postalar
+                                {emails.filter(e => !participant?.emailStatus?.[e.id]?.read).length > 0 && <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">{emails.filter(e => !participant?.emailStatus?.[e.id]?.read).length}</span>}
+                            </button>
+                        </nav>
+                        <button onClick={completeAssessment} className="px-4 py-2 bg-green-500 text-white rounded-lg font-medium hover:bg-green-600">✓ Tamamla</button>
+                    </div>
+                </div></header>
+                <main className="max-w-6xl mx-auto px-4 py-8">
+                    {partTab === 'agenda' && <>
+                        <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl p-6 mb-8 text-white"><h1 className="text-2xl font-bold">📅 Günün Ajandası</h1></div>
+                        <div className="bg-white rounded-xl shadow-md p-6">
+                            {agenda.map((a, i) => <div key={i} className="flex gap-4 p-4 border-b last:border-0">
+                                <span className="text-blue-600 font-mono font-bold whitespace-nowrap bg-blue-50 px-3 py-2 rounded min-w-[140px]">{a.time}</span>
+                                <span className="font-medium py-2">{a.title}</span>
+                            </div>)}
+                        </div>
+                    </>}
+                    {partTab === 'documents' && <>
+                        <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl p-6 mb-8 text-white"><h1 className="text-2xl font-bold">📄 Dokümanlar</h1></div>
+                        <div className="grid md:grid-cols-2 gap-6">
+                            {documents.map(d => (
+                                <div key={d.id} className="bg-white rounded-xl shadow-md p-6 hover:shadow-lg transition-shadow">
+                                    <div className="flex gap-4">
+                                        <span className="text-4xl">{d.icon}</span>
+                                        <div className="flex-1">
+                                            <h3 className="font-bold text-lg mb-2">{d.title}</h3>
+                                            {d.pdfData ? (
+                                                <button onClick={() => { setSelectedDoc(d); setView('participant-document'); }} className="text-blue-600 font-medium border border-blue-200 px-4 py-2 rounded-lg hover:bg-blue-50">Görüntüle →</button>
+                                            ) : (
+                                                <span className="text-gray-400 text-sm">Doküman yüklenmemiş</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </>}
+                    {partTab === 'inbox' && <>
+                        <div className="bg-white rounded-xl p-6 mb-6 shadow-md">
+                            <h1 className="text-2xl font-bold mb-2">📧 E-Postalar</h1>
+                            <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg"><p className="text-amber-800"><strong>Önemli!</strong> Her e-posta için tek yanıt hakkınız var.</p></div>
+                        </div>
+                        <div className="bg-white rounded-xl shadow-md overflow-hidden">
+                            {emails.map((e, i) => {
+                                const read = participant?.emailStatus?.[e.id]?.read;
+                                const responded = participant?.emailStatus?.[e.id]?.responded;
+                                return <div key={e.id} onClick={async () => {
+                                    if (!read) {
+                                        const updatedPart = { ...participant, emailStatus: { ...participant.emailStatus, [e.id]: { ...participant.emailStatus?.[e.id], read: true } } };
+                                        setParticipant(updatedPart);
+                                        setParticipants(prev => prev.map(p => p.id === participant.id ? updatedPart : p));
+                                        await saveParticipant(updatedPart);
+                                    }
+                                    setSelectedEmail(e); setView('participant-email');
+                                }} className={`p-4 flex items-center gap-4 cursor-pointer hover:bg-gray-50 ${i !== emails.length - 1 ? 'border-b' : ''} ${!read ? 'bg-blue-50/50' : ''}`}>
+                                    <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white font-bold ${responded ? 'bg-green-500' : 'bg-gradient-to-br from-blue-500 to-indigo-600'}`}>{responded ? '✓' : e.from[0]}</div>
+                                    <div className="flex-1"><div className="flex items-center gap-2"><p className={`font-semibold ${!read ? 'text-gray-900' : 'text-gray-700'}`}>{e.from}</p>{!read && <span className="w-2 h-2 bg-blue-500 rounded-full"></span>}</div><p className={!read ? 'font-medium' : 'text-gray-600'}>{e.subject}</p></div>
+                                    <div className="text-right"><p className="text-sm text-gray-500">{e.date}</p>{responded && <span className="text-xs text-green-600 font-medium">Yanıtlandı</span>}</div>
+                                </div>;
+                            })}
+                        </div>
+                    </>}
+                </main>
+            </div>
+        );
+    }
+
+    // Admin Panel
+    if (view === 'admin' && isAdmin) {
+        return (
+            <div className="min-h-screen bg-gray-100">
+                <header className="bg-gradient-to-r from-purple-600 to-indigo-700 text-white shadow-lg"><div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <span className="text-2xl">⚙️</span>
+                        <span className="font-bold text-xl">Admin Paneli</span>
+                        {saving && <span className="text-sm bg-white/20 px-2 py-1 rounded">Kaydediliyor...</span>}
+                    </div>
+                    <div className="flex gap-4">
+                        <button onClick={() => { setView('landing'); setIsAdmin(false); }} className="px-4 py-2 bg-white/20 rounded-lg hover:bg-white/30">Çıkış</button>
+                    </div>
+                </div></header>
+                
+                <div className="max-w-7xl mx-auto px-4 py-6">
+                    <div className="flex gap-2 mb-6 bg-white p-2 rounded-xl shadow-md overflow-x-auto">
+                        {['participants', 'responses', 'settings', 'agenda', 'documents', 'emails'].map(t => (
+                            <button key={t} onClick={() => setAdminTab(t)} className={`px-4 py-3 rounded-lg font-medium whitespace-nowrap ${adminTab === t ? 'bg-gradient-to-r from-purple-500 to-indigo-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
+                                {t === 'participants' && '👥 Katılımcılar'}
+                                {t === 'responses' && '💬 Yanıtlar'}
+                                {t === 'settings' && '⚙️ Ayarlar'}
+                                {t === 'agenda' && '📅 Ajanda'}
+                                {t === 'documents' && '📄 Dokümanlar'}
+                                {t === 'emails' && '📧 E-Postalar'}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Participants Tab */}
+                    {adminTab === 'participants' && <div className="space-y-6">
+                        <div className="bg-white rounded-xl shadow-md p-6">
+                            <h2 className="text-xl font-bold mb-4">➕ Yeni Katılımcı</h2>
+                            <div className="grid md:grid-cols-3 gap-4">
+                                <input placeholder="Ad Soyad" value={newPart.name} onChange={e => setNewPart(p => ({ ...p, name: e.target.value }))} className="px-4 py-3 border rounded-xl" />
+                                <input placeholder="E-posta" value={newPart.email} onChange={e => setNewPart(p => ({ ...p, email: e.target.value }))} className="px-4 py-3 border rounded-xl" />
+                                <button onClick={createPart} className="px-6 py-3 bg-green-500 text-white rounded-xl font-medium hover:bg-green-600">Oluştur</button>
+                            </div>
+                        </div>
+                        <div className="bg-white rounded-xl shadow-md p-6">
+                            <h2 className="text-xl font-bold mb-4">📋 Katılımcılar ({participants.length})</h2>
+                            {participants.length === 0 ? <p className="text-gray-500 text-center py-8">Henüz katılımcı yok.</p> : 
+                            <div className="space-y-4">{participants.map(p => (
+                                <div key={p.id} className="border rounded-xl p-4">
+                                    <div className="flex items-start justify-between">
+                                        <div className="flex items-center gap-4">
+                                            <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white font-bold ${p.completed ? 'bg-green-500' : p.started ? 'bg-blue-500' : 'bg-gray-400'}`}>{p.completed ? '✓' : p.name[0]}</div>
+                                            <div>
+                                                <h3 className="font-bold">{p.name}</h3>
+                                                <p className="text-sm text-gray-500">{p.email}</p>
+                                                <span className={`px-2 py-1 text-xs rounded-full ${p.completed ? 'bg-green-100 text-green-700' : p.started ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'}`}>
+                                                    {p.completed ? '✓ Tamamlandı' : p.started ? '🔄 Devam Ediyor' : '⏳ Bekliyor'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <button onClick={() => resetParticipant(p.id)} className="px-3 py-1 bg-amber-100 text-amber-700 rounded-lg text-sm hover:bg-amber-200">🔄</button>
+                                            <button onClick={() => deleteParticipant(p.id)} className="px-3 py-1 bg-red-100 text-red-700 rounded-lg text-sm hover:bg-red-200">🗑️</button>
+                                        </div>
+                                    </div>
+                                    <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+                                        <div className="grid md:grid-cols-2 gap-4">
+                                            <div><p className="text-xs text-gray-500 mb-1">Link</p><div className="flex gap-2"><input value={getLink(p)} readOnly className="flex-1 px-3 py-2 bg-white border rounded-lg text-sm" /><button onClick={() => copyText(getLink(p), 'l'+p.id)} className={`px-3 py-2 rounded-lg text-sm ${copied === 'l'+p.id ? 'bg-green-500 text-white' : 'bg-blue-500 text-white'}`}>{copied === 'l'+p.id ? '✓' : '📋'}</button></div></div>
+                                            <div><p className="text-xs text-gray-500 mb-1">Şifre</p><div className="flex gap-2"><input value={p.password} readOnly className="flex-1 px-3 py-2 bg-white border rounded-lg text-2xl tracking-widest font-mono" /><button onClick={() => copyText(p.password, 'p'+p.id)} className={`px-3 py-2 rounded-lg text-sm ${copied === 'p'+p.id ? 'bg-green-500 text-white' : 'bg-blue-500 text-white'}`}>{copied === 'p'+p.id ? '✓' : '📋'}</button></div></div>
+                                        </div>
+                                        <button onClick={() => copyText(`Merhaba ${p.name},\n\nVaka çalışması için:\nLink: ${getLink(p)}\nŞifre: ${p.password}\n\nBaşarılar!`, 'a'+p.id)} className={`mt-3 w-full py-2 rounded-lg text-sm font-medium ${copied === 'a'+p.id ? 'bg-green-500 text-white' : 'bg-indigo-500 text-white'}`}>{copied === 'a'+p.id ? '✓ Kopyalandı' : '📧 Davet Mesajı Kopyala'}</button>
+                                    </div>
+                                </div>
+                            ))}</div>}
+                        </div>
+                    </div>}
+
+                    {/* Responses Tab */}
+                    {adminTab === 'responses' && <div className="bg-white rounded-xl shadow-md p-6">
+                        <div className="flex items-center justify-between mb-6">
+                            <h2 className="text-xl font-bold">💬 Yanıtlar</h2>
+                            <button onClick={() => { const d = participants.map(p => ({ name: p.name, email: p.email, completed: p.completed, responses: p.responses })); const b = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'yanitlar.json'; a.click(); }} className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">📥 İndir</button>
+                        </div>
+                        {participants.filter(p => Object.keys(p.responses || {}).length > 0).length === 0 ? <p className="text-gray-500 text-center py-8">Henüz yanıt yok.</p> : 
+                        <div className="space-y-6">{participants.map(p => {
+                            if (!p.responses || Object.keys(p.responses).length === 0) return null;
+                            return <div key={p.id} className="border rounded-xl p-4">
+                                <div className="flex items-center gap-3 mb-4 pb-4 border-b">
+                                    <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold ${p.completed ? 'bg-green-500' : 'bg-blue-500'}`}>{p.name[0]}</div>
+                                    <div><h3 className="font-bold">{p.name}</h3><p className="text-sm text-gray-500">{p.email}</p></div>
+                                    {p.completed && <span className="ml-auto px-3 py-1 bg-green-100 text-green-700 text-sm rounded-full">Tamamlandı</span>}
+                                </div>
+                                {Object.entries(p.responses).map(([id, r]) => <div key={id} className="bg-gray-50 rounded-lg p-4 mb-3"><div className="flex justify-between mb-2"><span className="font-medium">{r.subject}</span><span className="text-sm text-gray-500">{r.timestamp}</span></div><pre className="whitespace-pre-wrap font-sans text-gray-600 text-sm bg-white p-3 rounded border">{r.text}</pre></div>)}
+                            </div>;
+                        })}</div>}
+                    </div>}
+
+                    {/* Settings Tab */}
+                    {adminTab === 'settings' && <div className="bg-white rounded-xl shadow-md p-6">
+                        <h2 className="text-xl font-bold mb-6">⚙️ Ayarlar</h2>
+                        <div className="grid md:grid-cols-2 gap-6">
+                            <div><label className="block text-sm font-medium mb-2">Logo</label><div className="flex items-center gap-4"><img src={settings.logo} alt="" className="w-20 h-20 rounded-xl" /><div><input type="file" accept="image/*" onChange={handleLogo} className="hidden" id="logo" /><label htmlFor="logo" className="cursor-pointer px-4 py-2 bg-blue-500 text-white rounded-lg inline-block hover:bg-blue-600">Değiştir</label></div></div></div>
+                            <div><label className="block text-sm font-medium mb-2">Şirket Adı</label><input value={settings.companyName} onChange={e => saveSettings({ ...settings, companyName: e.target.value })} className="w-full px-4 py-2 border rounded-lg" /></div>
+                            <div><label className="block text-sm font-medium mb-2">Hoş Geldiniz Başlığı</label><input value={settings.welcomeTitle} onChange={e => saveSettings({ ...settings, welcomeTitle: e.target.value })} className="w-full px-4 py-2 border rounded-lg" /></div>
+                            <div><label className="block text-sm font-medium mb-2">Alt Başlık</label><input value={settings.welcomeSubtitle} onChange={e => saveSettings({ ...settings, welcomeSubtitle: e.target.value })} className="w-full px-4 py-2 border rounded-lg" /></div>
+                            <div className="md:col-span-2"><label className="block text-sm font-medium mb-2">Açıklama</label><textarea value={settings.welcomeDescription} onChange={e => saveSettings({ ...settings, welcomeDescription: e.target.value })} className="w-full px-4 py-2 border rounded-lg" rows={3} /></div>
+                        </div>
+                    </div>}
+
+                    {/* Agenda Tab */}
+                    {adminTab === 'agenda' && <div className="bg-white rounded-xl shadow-md p-6">
+                        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+                            <h2 className="text-xl font-bold">📅 Ajanda</h2>
+                            <div className="flex gap-2">
+                                <div>
+                                    <input type="file" accept=".xlsx,.xls,.csv" onChange={handleAgendaImport} className="hidden" id="agenda-import" />
+                                    <label htmlFor="agenda-import" className="cursor-pointer px-4 py-2 bg-blue-500 text-white rounded-lg inline-flex items-center gap-2 hover:bg-blue-600">📥 Excel/CSV'den Yükle</label>
+                                </div>
+                                <button onClick={() => saveAgenda([...agenda, { time: '', title: '' }])} className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">+ Ekle</button>
+                            </div>
+                        </div>
+                        <p className="text-sm text-gray-500 mb-4">Excel/CSV: 1. sütun = Saat, 2. sütun = Başlık</p>
+                        <div className="space-y-3">
+                            {agenda.map((a, i) => (
+                                <div key={i} className="flex gap-4 items-center p-3 border rounded-xl bg-gray-50">
+                                    <input value={a.time} onChange={e => { const n = [...agenda]; n[i].time = e.target.value; saveAgenda(n); }} className="px-3 py-2 border rounded-lg w-40" placeholder="Saat" />
+                                    <input value={a.title} onChange={e => { const n = [...agenda]; n[i].title = e.target.value; saveAgenda(n); }} className="px-3 py-2 border rounded-lg flex-1" placeholder="Başlık" />
+                                    <button onClick={() => saveAgenda(agenda.filter((_, j) => j !== i))} className="px-3 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200">🗑️</button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>}
+
+                    {/* Documents Tab */}
+                    {adminTab === 'documents' && <div className="space-y-4">
+                        <div className="flex justify-between items-center">
+                            <h2 className="text-xl font-bold">📄 Dokümanlar</h2>
+                            <button onClick={() => saveDocuments([...documents, { id: 'doc'+Date.now(), title: 'Yeni Doküman', icon: '📄', pdfData: null }])} className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">+ Yeni Doküman</button>
+                        </div>
+                        <p className="text-sm text-gray-500">Her doküman için bir PDF dosyası yükleyin.</p>
+                        {documents.map((d, i) => (
+                            <div key={d.id} className="bg-white rounded-xl shadow-md p-6">
+                                <div className="flex items-start justify-between mb-4">
+                                    <div className="flex items-center gap-4">
+                                        <span className="text-4xl">{d.icon}</span>
+                                        <div>
+                                            <h3 className="font-bold text-lg">{d.title}</h3>
+                                            {d.pdfData ? <span className="text-green-600 text-sm">✓ PDF yüklendi</span> : <span className="text-gray-400 text-sm">PDF yüklenmedi</span>}
+                                        </div>
+                                    </div>
+                                    <button onClick={() => saveDocuments(documents.filter((_, j) => j !== i))} className="px-3 py-1 bg-red-100 text-red-600 rounded-lg text-sm hover:bg-red-200">🗑️</button>
+                                </div>
+                                <div className="grid md:grid-cols-3 gap-4">
+                                    <input value={d.icon} onChange={e => { const n = [...documents]; n[i].icon = e.target.value; saveDocuments(n); }} className="px-3 py-2 border rounded-lg" placeholder="İkon" />
+                                    <input value={d.title} onChange={e => { const n = [...documents]; n[i].title = e.target.value; saveDocuments(n); }} className="px-3 py-2 border rounded-lg" placeholder="Başlık" />
+                                    <div>
+                                        <input type="file" accept=".pdf" onChange={e => handlePdfUpload(e, 'document', i)} className="hidden" id={`doc-pdf-${i}`} />
+                                        <label htmlFor={`doc-pdf-${i}`} className="cursor-pointer px-4 py-2 bg-blue-500 text-white rounded-lg inline-flex items-center gap-2 hover:bg-blue-600 w-full justify-center">📎 PDF Yükle</label>
+                                    </div>
+                                </div>
+                                {d.pdfData && <button onClick={() => { const n = [...documents]; n[i].pdfData = null; saveDocuments(n); }} className="mt-4 text-red-500 text-sm hover:underline">PDF'i Kaldır</button>}
+                            </div>
+                        ))}
+                    </div>}
+
+                    {/* Emails Tab */}
+                    {adminTab === 'emails' && <div className="space-y-4">
+                        <div className="flex justify-between items-center">
+                            <h2 className="text-xl font-bold">📧 E-Postalar</h2>
+                            <button onClick={() => saveEmails([...emails, { id: 'email'+Date.now(), from: 'Gönderen', fromEmail: 'email@sirket.com', role: 'Pozisyon', subject: 'Konu', date: '10:00', pdfData: null, requiresResponse: true }])} className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">+ Yeni E-Posta</button>
+                        </div>
+                        <p className="text-sm text-gray-500">Her e-posta için bir PDF dosyası yükleyin.</p>
+                        {emails.map((e, i) => (
+                            <div key={e.id} className="bg-white rounded-xl shadow-md p-6">
+                                <div className="flex items-start justify-between mb-4">
+                                    <div className="flex items-center gap-4">
+                                        <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white font-bold text-xl">{e.from[0]}</div>
+                                        <div>
+                                            <h3 className="font-bold">{e.from}</h3>
+                                            <p className="text-sm text-gray-500">{e.subject}</p>
+                                            {e.pdfData ? <span className="text-green-600 text-sm">✓ PDF yüklendi</span> : <span className="text-gray-400 text-sm">PDF yüklenmedi</span>}
+                                        </div>
+                                    </div>
+                                    <button onClick={() => saveEmails(emails.filter((_, j) => j !== i))} className="px-3 py-1 bg-red-100 text-red-600 rounded-lg text-sm hover:bg-red-200">🗑️</button>
+                                </div>
+                                <div className="grid md:grid-cols-2 gap-4 mb-4">
+                                    <input value={e.from} onChange={x => { const n = [...emails]; n[i].from = x.target.value; saveEmails(n); }} className="px-3 py-2 border rounded-lg" placeholder="Gönderen Adı" />
+                                    <input value={e.fromEmail} onChange={x => { const n = [...emails]; n[i].fromEmail = x.target.value; saveEmails(n); }} className="px-3 py-2 border rounded-lg" placeholder="E-posta Adresi" />
+                                    <input value={e.role} onChange={x => { const n = [...emails]; n[i].role = x.target.value; saveEmails(n); }} className="px-3 py-2 border rounded-lg" placeholder="Pozisyon/Rol" />
+                                    <input value={e.subject} onChange={x => { const n = [...emails]; n[i].subject = x.target.value; saveEmails(n); }} className="px-3 py-2 border rounded-lg" placeholder="E-posta Konusu" />
+                                </div>
+                                <div className="flex gap-4 items-center">
+                                    <div className="flex-1">
+                                        <input type="file" accept=".pdf" onChange={x => handlePdfUpload(x, 'email', i)} className="hidden" id={`email-pdf-${i}`} />
+                                        <label htmlFor={`email-pdf-${i}`} className="cursor-pointer px-4 py-2 bg-blue-500 text-white rounded-lg inline-flex items-center gap-2 hover:bg-blue-600">📎 PDF Yükle</label>
+                                    </div>
+                                    {e.pdfData && <button onClick={() => { const n = [...emails]; n[i].pdfData = null; saveEmails(n); }} className="text-red-500 text-sm hover:underline">PDF'i Kaldır</button>}
+                                </div>
+                            </div>
+                        ))}
+                    </div>}
+                </div>
+            </div>
+        );
+    }
+
+    return null;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
